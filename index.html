@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Student GPA Calculator</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        background-color: #f4f7fb;
+        color: #333;
+        padding: 20px;
+      }
+      h2 {
+        color: #007bff;
+        text-align: center;
+      }
+      .container {
+        max-width: 760px;
+        margin: 0 auto;
+        background: #fff;
+        padding: 20px;
+        border-radius: 12px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+      }
+      input,
+      select,
+      button {
+        width: 100%;
+        padding: 8px;
+        margin: 6px 0;
+        border-radius: 6px;
+        border: 1px solid #ccc;
+        box-sizing: border-box;
+      }
+      .row {
+        display: flex;
+        gap: 10px;
+      }
+      .row > * {
+        flex: 1;
+      }
+      button {
+        background-color: #007bff;
+        color: white;
+        border: none;
+        cursor: pointer;
+        font-weight: bold;
+      }
+      button:hover {
+        background-color: #0056b3;
+      }
+      .course {
+        border-bottom: 1px solid #eee;
+        padding-bottom: 10px;
+        margin-bottom: 10px;
+        position: relative;
+      }
+      .remove-btn {
+        position: absolute;
+        right: 0;
+        top: 0;
+        background: transparent;
+        color: #c00;
+        border: none;
+        padding: 6px 10px;
+        cursor: pointer;
+        font-weight: bold;
+      }
+      .remove-btn:hover {
+        opacity: 0.8;
+      }
+      #result {
+        margin-top: 20px;
+        background-color: #e9f5ff;
+        padding: 12px;
+        border-radius: 8px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 8px;
+        border-bottom: 1px solid #e6eefc;
+      }
+      .muted {
+        color: #666;
+        font-size: 0.95rem;
+      }
+      .top-actions {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+      @media (max-width: 640px) {
+        .row {
+          flex-direction: column;
+        }
+        .top-actions {
+          flex-direction: column;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h2>🎓 Student GPA Calculator</h2>
+
+      <label>Student Name:</label>
+      <input type="text" id="studentName" placeholder="Enter your name" />
+
+      <div class="top-actions">
+        <button id="addCourseBtn">➕ Add Course</button>
+        <button id="calculateBtn">📘 Calculate GPA</button>
+      </div>
+
+      <div id="courses"></div>
+
+      <div id="result"></div>
+      <p class="muted" style="margin-top: 10px">
+        Note: Letter grades and grade points are generated from numeric scores
+        using the default scale (A: 90–100 = 4, B: 80–89 = 3, C: 70–79 = 2, D:
+        60–69 = 1, F: &lt;60 = 0).
+      </p>
+    </div>
+
+    <script>
+      // === Configurable grade scale ===
+      // You can change these thresholds if you need a different scale.
+      const gradeScale = [
+        { min: 90, letter: "A", points: 4 },
+        { min: 80, letter: "B", points: 3 },
+        { min: 70, letter: "C", points: 2 },
+        { min: 60, letter: "D", points: 1 },
+        { min: 0, letter: "F", points: 0 },
+      ];
+
+      let courseCount = 0;
+
+      // Utility: determine letter grade and grade point from numeric score
+      function scoreToGrade(score) {
+        if (isNaN(score) || score < 0) return { letter: "N/A", points: 0 };
+        for (const band of gradeScale) {
+          if (score >= band.min) {
+            return { letter: band.letter, points: band.points };
+          }
+        }
+        return { letter: "F", points: 0 };
+      }
+
+      // Create a new course block
+      function addCourse(prefill = {}) {
+        courseCount++;
+        const courseDiv = document.createElement("div");
+        courseDiv.classList.add("course");
+        courseDiv.dataset.index = courseCount;
+
+        courseDiv.innerHTML = `
+          <button class="remove-btn" title="Remove course">✖</button>
+          <h4 style="margin:6px 0 8px 0;">Course ${courseCount}</h4>
+          <div class="row">
+            <input type="text" placeholder="Course Name" class="courseName" value="${
+              prefill.name || ""
+            }">
+            <input type="number" placeholder="Credit Hour (e.g. 3)" class="creditHour" min="0.5" step="0.5" value="${
+              prefill.credit || ""
+            }">
+          </div>
+          <div class="row">
+            <input type="number" placeholder="Score (%) e.g. 87.5" class="score" min="0" max="100" step="0.1" value="${
+              prefill.score ?? ""
+            }">
+            <input type="text" class="generatedGrade" placeholder="Letter grade (auto)" readonly>
+          </div>
+        `;
+
+        // wire up remove button
+        courseDiv
+          .querySelector(".remove-btn")
+          .addEventListener("click", function () {
+            courseDiv.remove();
+            // renumber visible course headings
+            renumberCourses();
+          });
+
+        // when score changes, auto-generate the letter grade
+        const scoreInput = courseDiv.querySelector(".score");
+        const gradeInput = courseDiv.querySelector(".generatedGrade");
+        const creditInput = courseDiv.querySelector(".creditHour");
+
+        function updateGeneratedGrade() {
+          const scoreVal = parseFloat(scoreInput.value);
+          const { letter } = scoreToGrade(scoreVal);
+          gradeInput.value = letter;
+        }
+
+        scoreInput.addEventListener("input", updateGeneratedGrade);
+        // update initially in case prefill provided
+        updateGeneratedGrade();
+
+        document.getElementById("courses").appendChild(courseDiv);
+        // focus course name for quick entry
+        courseDiv.querySelector(".courseName").focus();
+      }
+
+      function renumberCourses() {
+        const blocks = document.querySelectorAll(".course");
+        let idx = 1;
+        blocks.forEach((b) => {
+          b.querySelector("h4").textContent = `Course ${idx++}`;
+        });
+      }
+
+      // Calculate GPA
+      function calculateGPA() {
+        const name = document.getElementById("studentName").value.trim();
+        if (!name) {
+          alert("Please enter your name.");
+          return;
+        }
+
+        const courseBlocks = document.querySelectorAll(".course");
+        if (courseBlocks.length === 0) {
+          alert("Please add at least one course.");
+          return;
+        }
+
+        let totalCredit = 0;
+        let totalPoints = 0;
+        const details = [];
+
+        for (let i = 0; i < courseBlocks.length; i++) {
+          const block = courseBlocks[i];
+          const courseName =
+            block.querySelector(".courseName").value.trim() ||
+            `Course ${i + 1}`;
+          const creditVal = parseFloat(
+            block.querySelector(".creditHour").value
+          );
+          const scoreVal = parseFloat(block.querySelector(".score").value);
+
+          if (isNaN(creditVal) || creditVal <= 0) {
+            alert(`Please enter a valid credit hour (>0) for "${courseName}".`);
+            return;
+          }
+          if (isNaN(scoreVal) || scoreVal < 0 || scoreVal > 100) {
+            alert(`Please enter a valid score (0-100) for "${courseName}".`);
+            return;
+          }
+
+          const { letter, points } = scoreToGrade(scoreVal);
+
+          totalCredit += creditVal;
+          totalPoints += points * creditVal;
+
+          details.push({
+            name: courseName,
+            credit: creditVal,
+            score: scoreVal.toFixed(1),
+            letter,
+            points,
+          });
+        }
+
+        if (totalCredit === 0) {
+          alert("Total credit hours cannot be zero.");
+          return;
+        }
+
+        const gpa = totalPoints / totalCredit;
+        const gpaRounded = gpa.toFixed(2);
+
+        // Build result HTML with a breakdown table
+        const resultDiv = document.getElementById("result");
+        resultDiv.innerHTML = `
+          <h3>📊 GPA Result</h3>
+          <p><strong>Name:</strong> ${escapeHtml(name)}</p>
+          <p><strong>Total Credit Hours:</strong> ${totalCredit}</p>
+          <p><strong>GPA:</strong> ${gpaRounded}</p>
+
+          <h4 style="margin-top:12px;">Course Breakdown</h4>
+          <div style="overflow:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Course</th>
+                  <th>Credits</th>
+                  <th>Score (%)</th>
+                  <th>Letter</th>
+                  <th>Grade Point</th>
+                  <th>Quality Points</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${details
+                  .map(
+                    (d) => `
+                  <tr>
+                    <td>${escapeHtml(d.name)}</td>
+                    <td>${d.credit}</td>
+                    <td>${d.score}</td>
+                    <td>${d.letter}</td>
+                    <td>${d.points}</td>
+                    <td>${(d.points * d.credit).toFixed(2)}</td>
+                  </tr>
+                `
+                  )
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }
+
+      // small helper to prevent HTML injection when echoing inputs
+      function escapeHtml(str) {
+        return String(str)
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;")
+          .replaceAll("'", "&#039;");
+      }
+
+      // initial wiring
+      document
+        .getElementById("addCourseBtn")
+        .addEventListener("click", () => addCourse());
+      document
+        .getElementById("calculateBtn")
+        .addEventListener("click", () => calculateGPA());
+
+      // add one initial course for convenience
+      window.addEventListener("DOMContentLoaded", () => {
+        addCourse();
+      });
+    </script>
+  </body>
+</html>
